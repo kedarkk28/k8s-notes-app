@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notes App</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 600px;
+      margin: 40px auto;
+      padding: 0 20px;
+      background: #f9f9f9;
+      color: #222;
+    }
+
+    h1 { font-size: 1.8rem; margin-bottom: 24px; }
+
+    .new-note {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 28px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+
+    .new-note input {
+      width: 100%;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      outline: none;
+      margin-bottom: 8px;
+      background: transparent;
+    }
+
+    .new-note textarea {
+      width: 100%;
+      font-size: 0.9rem;
+      border: none;
+      outline: none;
+      resize: none;
+      height: 70px;
+      background: transparent;
+      font-family: sans-serif;
+    }
+
+    .new-note button {
+      margin-top: 10px;
+      padding: 8px 20px;
+      background: #333;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .new-note button:hover { background: #555; }
+    .new-note button:disabled { background: #999; cursor: not-allowed; }
+
+    .note {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      position: relative;
+    }
+
+    .note h3 { margin: 0 0 6px; font-size: 1rem; }
+
+    .note p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: #555;
+      white-space: pre-wrap;
+    }
+
+    .note .meta { font-size: 0.72rem; color: #aaa; margin-top: 8px; }
+
+    .note .delete {
+      position: absolute;
+      top: 12px; right: 14px;
+      background: none; border: none;
+      cursor: pointer; font-size: 1rem; color: #bbb;
+    }
+
+    .note .delete:hover { color: #e55; }
+
+    #status {
+      font-size: 0.8rem;
+      color: #888;
+      margin-bottom: 12px;
+      min-height: 1.2em;
+    }
+
+    #empty {
+      text-align: center;
+      color: #aaa;
+      font-size: 0.9rem;
+      margin-top: 20px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>📝 Notes App</h1>
+
+  <div class="new-note">
+    <input id="new-title" type="text" placeholder="Title" autocomplete="off" />
+    <hr style="border:none;border-top:1px solid #eee;margin-bottom:8px" />
+    <textarea id="new-body" placeholder="Write a note…"></textarea>
+    <button id="add-btn" onclick="addNote()">Add Note</button>
+  </div>
+
+  <div id="status"></div>
+  <div id="notes-list"></div>
+  <div id="empty">No notes yet. Create one above!</div>
+
+  <script>
+    function fmt(ts) {
+      return new Date(ts).toLocaleString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    function esc(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function setStatus(msg) {
+      document.getElementById('status').textContent = msg;
+    }
+
+    // ── Fetch and render all notes from the backend
+    async function loadNotes() {
+      try {
+        const res = await fetch('/api/notes');
+        const notes = await res.json();
+        render(notes);
+      } catch {
+        setStatus('⚠️ Could not connect to server.');
+      }
+    }
+
+    function render(notes) {
+      const list  = document.getElementById('notes-list');
+      const empty = document.getElementById('empty');
+
+      if (!notes.length) {
+        list.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+
+      empty.style.display = 'none';
+      list.innerHTML = notes
+        .slice().reverse()
+        .map(n => `
+          <div class="note">
+            <button class="delete" onclick="deleteNote('${n.id}')">✕</button>
+            ${n.title ? `<h3>${esc(n.title)}</h3>` : ''}
+            <p>${esc(n.body)}</p>
+            <div class="meta">${fmt(n.createdAt)}</div>
+          </div>
+        `).join('');
+    }
+
+    // ── Add a note via POST /api/notes
+    async function addNote() {
+      const title = document.getElementById('new-title').value.trim();
+      const body  = document.getElementById('new-body').value.trim();
+      if (!title && !body) return;
+
+      const btn = document.getElementById('add-btn');
+      btn.disabled = true;
+      setStatus('Saving…');
+
+      try {
+        await fetch('/api/notes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, body })
+        });
+
+        document.getElementById('new-title').value = '';
+        document.getElementById('new-body').value = '';
+        setStatus('');
+        await loadNotes();
+      } catch {
+        setStatus('⚠️ Failed to save note.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ── Delete a note via DELETE /api/notes/:id
+    async function deleteNote(id) {
+      try {
+        await fetch(`/api/notes/${id}`, { method: 'DELETE' });
+        await loadNotes();
+      } catch {
+        setStatus('⚠️ Failed to delete note.');
+      }
+    }
+
+    // Ctrl/Cmd+Enter to submit
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') addNote();
+    });
+
+    // Boot
+    loadNotes();
+  </script>
+
+</body>
+</html>
