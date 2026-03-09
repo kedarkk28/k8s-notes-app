@@ -21,4 +21,4 @@ kubectl apply -f service.yaml
 7. You can access the page via http://<node-ip>:30080 or use the port forward command and run in background to access it via http://localhost:8081/ 
 kubectl port-forward svc/notes-app-svc 8081:5000 > /dev/null 2>&1 &
 
-
+![alt text](image.png)
